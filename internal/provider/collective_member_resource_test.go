@@ -1,4 +1,3 @@
-// Copyright IBM Corp. 2021, 2026
 // SPDX-License-Identifier: MPL-2.0
 
 package provider
@@ -71,7 +70,6 @@ func TestAccCollectiveMemberResource(t *testing.T) {
 	api := newFakeAPI(t)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy:             checkNoMembers(api),
 		Steps: []resource.TestStep{
@@ -162,7 +160,6 @@ func TestAccCollectiveMemberResource_destroyPendingInvitation(t *testing.T) {
 	api := newFakeAPI(t)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy:             checkNoMembers(api),
 		Steps: []resource.TestStep{{
@@ -181,7 +178,6 @@ func TestAccCollectiveMemberResource_sinceDefaultsOnAccept(t *testing.T) {
 	config := memberConfig(api, `role = "MEMBER"`)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: config},
@@ -203,7 +199,6 @@ func TestAccCollectiveMemberResource_drift(t *testing.T) {
 	config := memberConfig(api, `role = "ADMIN"`)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: config},
@@ -238,7 +233,6 @@ func TestAccCollectiveMemberResource_removedOutOfBand(t *testing.T) {
 	config := memberConfig(api, `role = "ADMIN"`)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: config},
@@ -271,7 +265,6 @@ resource "opencollective_collective" "test" {
 	withMember := collectiveOnly + collectiveMemberBlock(`role = "ADMIN"`)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: collectiveOnly},
@@ -313,7 +306,6 @@ func TestAccCollectiveMemberResource_validation(t *testing.T) {
 
 		t.Run(name, func(t *testing.T) {
 			resource.Test(t, resource.TestCase{
-				PreCheck:                 func() { testAccPreCheck(t) },
 				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 				Steps: []resource.TestStep{{
 					Config:      config,
@@ -333,7 +325,6 @@ func TestAccCollectiveMemberResource_importErrors(t *testing.T) {
 	api := newFakeAPI(t)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: memberConfig(api, `role = "ADMIN"`)},
