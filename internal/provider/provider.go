@@ -1,4 +1,3 @@
-// Copyright IBM Corp. 2021, 2026
 // SPDX-License-Identifier: MPL-2.0
 
 package provider
@@ -47,6 +46,10 @@ func (p *OpenCollectiveProvider) Metadata(ctx context.Context, req provider.Meta
 
 func (p *OpenCollectiveProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
+		MarkdownDescription: "The Open Collective provider manages [Open Collective](https://opencollective.com) " +
+			"collectives and their team members through the Open Collective GraphQL API v2.\n\n" +
+			"Reading public data needs no credentials. Creating or changing resources needs a " +
+			"[personal token](https://documentation.opencollective.com/development/personal-tokens) with the `account` scope.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
 				MarkdownDescription: "Open Collective GraphQL API endpoint. Defaults to `" + client.DefaultEndpoint + "`. " +

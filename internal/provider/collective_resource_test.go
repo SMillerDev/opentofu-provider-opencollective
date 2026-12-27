@@ -1,4 +1,3 @@
-// Copyright IBM Corp. 2021, 2026
 // SPDX-License-Identifier: MPL-2.0
 
 package provider
@@ -36,7 +35,6 @@ resource "opencollective_collective" "test" {
 `
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy: func(*terraform.State) error {
 			if n := api.called("DeleteAccount"); n != 1 {
@@ -166,7 +164,6 @@ func TestAccCollectiveResource_allAttributesOnCreate(t *testing.T) {
 	api := newFakeAPI(t)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
@@ -201,7 +198,6 @@ func TestAccCollectiveResource_archiveOnDestroy(t *testing.T) {
 	api := newFakeAPI(t)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy: func(*terraform.State) error {
 			if n := api.called("ArchiveAccount"); n != 1 {
@@ -247,7 +243,6 @@ resource "opencollective_collective" "test" {
 `
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: config},
@@ -281,7 +276,6 @@ func TestAccCollectiveResource_validation(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			resource.Test(t, resource.TestCase{
-				PreCheck:                 func() { testAccPreCheck(t) },
 				ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 				Steps: []resource.TestStep{{
 					Config: api.providerConfig() + `

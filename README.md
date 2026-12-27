@@ -1,64 +1,149 @@
-# Terraform Provider Scaffolding (Terraform Plugin Framework)
+# OpenTofu Provider for Open Collective
 
-_This template repository is built on the [Terraform Plugin Framework](https://github.com/hashicorp/terraform-plugin-framework). The template repository built on the [Terraform Plugin SDK](https://github.com/hashicorp/terraform-plugin-sdk) can be found at [terraform-provider-scaffolding](https://github.com/hashicorp/terraform-provider-scaffolding). See [Which SDK Should I Use?](https://developer.hashicorp.com/terraform/plugin/framework-benefits) in the Terraform documentation for additional information._
+An [OpenTofu](https://opentofu.org) provider for managing
+[Open Collective](https://opencollective.com) collectives and their teams
+through the [Open Collective GraphQL API v2](https://graphql-docs-v2.opencollective.com).
 
-This repository is a *template* for a [Terraform](https://www.terraform.io) provider. It is intended as a starting point for creating Terraform providers, containing:
+## Features
 
-- A resource and a data source (`internal/provider/`),
-- Examples (`examples/`) and generated documentation (`docs/`),
-- Miscellaneous meta files.
-
-These files contain boilerplate code that you will need to edit to create your own Terraform provider. Tutorials for creating Terraform providers can be found on the [HashiCorp Developer](https://developer.hashicorp.com/terraform/tutorials/providers-plugin-framework) platform. _Terraform Plugin Framework specific guides are titled accordingly._
-
-Please see the [GitHub template repository documentation](https://help.github.com/en/github/creating-cloning-and-archiving-repositories/creating-a-repository-from-a-template) for how to create a new repository from this template on GitHub.
-
-Once you've written your provider, you'll want to [publish it on the Terraform Registry](https://developer.hashicorp.com/terraform/registry/providers/publishing) so that others can use it.
+| Type        | Name                                                                      | Description                                                         |
+|-------------|---------------------------------------------------------------------------|---------------------------------------------------------------------|
+| Resource    | [`opencollective_collective`](docs/resources/collective.md)               | Create, update, archive or delete a collective and apply to a host. |
+| Resource    | [`opencollective_collective_member`](docs/resources/collective_member.md) | Invite and manage admins, core contributors and accountants.        |
+| Data source | [`opencollective_collective`](docs/data-sources/collective.md)            | Look up a collective by ID, slug or GitHub handle.                  |
 
 ## Requirements
 
-- [Terraform](https://developer.hashicorp.com/terraform/downloads) >= 1.0
-- [Go](https://golang.org/doc/install) >= 1.24
+- [OpenTofu](https://opentofu.org/docs/intro/install/). CI tests against 1.12 and 1.13.
+- An Open Collective [personal token](https://documentation.opencollective.com/development/personal-tokens) with the `account` scope, for anything other than reading public data.
 
-## Building the Provider
+The provider uses plugin protocol 6, so Terraform >= 1.0 should also work,
+but only OpenTofu is tested.
 
-1. Clone the repository
-1. Enter the repository directory
-1. Build the provider using the Go `install` command:
+## Usage
 
-```shell
-go install
+```hcl
+terraform {
+  required_providers {
+    opencollective = {
+      source = "smillerdev/opencollective"
+    }
+  }
+}
+
+provider "opencollective" {
+  # Or set OPENCOLLECTIVE_PERSONAL_TOKEN.
+  personal_token = var.opencollective_personal_token
+}
+
+resource "opencollective_collective" "example" {
+  name        = "My Project"
+  slug        = "my-project"
+  description = "Sustaining my open source project"
+  host_slug   = "opensource"
+
+  # Collectives with financial activity cannot be deleted; archive instead.
+  archive_on_destroy = true
+}
+
+resource "opencollective_collective_member" "jane" {
+  collective_id = opencollective_collective.example.id
+  member_slug   = "jane-doe"
+  role          = "ADMIN"
+}
+
+data "opencollective_collective" "babel" {
+  slug = "babel"
+}
 ```
 
-## Adding Dependencies
+### Provider configuration
 
-This provider uses [Go modules](https://github.com/golang/go/wiki/Modules).
-Please see the Go documentation for the most up to date information about using Go modules.
+| Argument         | Environment variable            | Description                                                                                                  |
+|------------------|---------------------------------|--------------------------------------------------------------------------------------------------------------|
+| `personal_token` | `OPENCOLLECTIVE_PERSONAL_TOKEN` | Personal token, sent as the `Personal-Token` header. Without it, only public data can be read.               |
+| `endpoint`       | `OPENCOLLECTIVE_ENDPOINT`       | GraphQL endpoint. Defaults to `https://api.opencollective.com/graphql/v2`. Point it at staging for testing. |
 
-To add a new dependency `github.com/author/dependency` to your Terraform provider:
+### Things to know
 
-```shell
-go get github.com/author/dependency
-go mod tidy
-```
+- **Host applications need approval.** Setting `host_slug` applies to the fiscal host. The host still has to approve it; check `host_application_status`. Changing `host_slug` removes the current host, which pauses (but does not cancel) recurring contributions.
+- **Members are invited, not added.** A new `opencollective_collective_member` has `status = "INVITED"` until the invitee accepts it, then `ACTIVE`. If the invitation is declined or the member is removed outside OpenTofu, the resource drops out of state and the next apply sends a new invitation. Managing members requires a token belonging to an admin of the collective.
+- **Deleting collectives.** Collectives with financial activity cannot be deleted. Set `archive_on_destroy = true` to archive them on destroy instead.
 
-Then commit the changes to `go.mod` and `go.sum`.
-
-## Using the Provider
-
-Fill this in for each provider
-
-## Developing the Provider
-
-If you wish to work on the provider, you'll first need [Go](http://www.golang.org) installed on your machine (see [Requirements](#requirements) above).
-
-To compile the provider, run `go install`. This will build the provider and put the provider binary in the `$GOPATH/bin` directory.
-
-To generate or update documentation, run `make generate`.
-
-In order to run the full suite of Acceptance tests, run `make testacc`.
-
-*Note:* Acceptance tests create real resources, and often cost money to run.
+### Importing
 
 ```shell
-make testacc
+# Collectives, by public ID or slug
+tofu import opencollective_collective.example my-project
+
+# Members, as <collective id or slug>/<member slug>
+tofu import opencollective_collective_member.jane my-project/jane-doe
 ```
+
+`import` blocks work too, with the same IDs. Full reference documentation
+lives in [`docs/`](docs/index.md).
+
+## Development
+
+Requires [Go](https://go.dev/doc/install) (see `go.mod` for the version) and
+`tofu` on your `PATH`.
+
+| Command         | Description                                                    |
+|-----------------|----------------------------------------------------------------|
+| `make build`    | Build the provider.                                            |
+| `make install`  | Build and install the provider binary into `$GOPATH/bin`.      |
+| `make fmt`      | Format the Go code.                                            |
+| `make lint`     | Run [golangci-lint](https://golangci-lint.run).                |
+| `make test`     | Run unit tests.                                                |
+| `make testacc`  | Run acceptance tests against OpenTofu.                         |
+| `make generate` | Format the examples and regenerate `docs/`.                    |
+
+### Tests
+
+`make testacc` runs the acceptance tests with the `tofu` on your `PATH`
+(override with `make testacc TOFU=/path/to/tofu`). They don't need
+credentials. The resource tests run against an in-process fake of the Open
+Collective API (`internal/provider/fake_api_test.go`), so they create nothing
+real. The data source tests read the public `babel` collective from the live
+API, so they need network access.
+
+### Documentation
+
+`docs/` is generated by
+[tfplugindocs](https://github.com/hashicorp/terraform-plugin-docs) from the
+schema descriptions in `internal/provider/`, the examples in `examples/` and
+the page layouts in `templates/`. Edit those, not the generated files, then
+run `make generate`. CI fails if `docs/` is out of date.
+
+### Using a local build
+
+Run `make install`, then add a
+[development override](https://opentofu.org/docs/cli/config/config-file/#development-overrides-for-provider-developers)
+to `~/.tofurc`:
+
+```hcl
+provider_installation {
+  dev_overrides {
+    "registry.opentofu.org/smillerdev/opencollective" = "/path/to/your/go/bin"
+  }
+  direct {}
+}
+```
+
+### Releasing
+
+1. Move the `Unreleased` entries in `CHANGELOG.md` under the new version.
+2. Push a `v*` tag, e.g. `v0.1.0`.
+
+The `Release` workflow runs GoReleaser, which builds the binaries, signs the
+checksums with the GPG key in the `GPG_PRIVATE_KEY` and `PASSPHRASE` secrets,
+and publishes a GitHub release. The OpenTofu Registry picks up new releases
+automatically.
+
+The provider and its signing key are registered once by
+[submitting them to the OpenTofu Registry](https://github.com/opentofu/registry#adding-providers-modules-or-gpg-keys-to-the-opentofu-registry)
+through its issue forms.
+
+## License
+
+[MPL-2.0](LICENSE)

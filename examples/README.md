@@ -1,10 +1,13 @@
 # Examples
 
-This directory contains examples that are mostly used for documentation, but can also be run/tested manually via the Terraform CLI.
+These examples are embedded in the generated documentation in `docs/`. Each
+one is also a valid configuration you can run with `tofu` against a local build.
 
-The document generation tool looks for files in the following locations by default. All other *.tf files besides the ones mentioned below are ignored by the documentation tool. This is useful for creating examples that can run and/or are testable even if some parts are not relevant for the documentation.
+`make generate` reads files from these locations:
 
-* **provider/provider.tf** example file for the provider index page
-* **data-sources/`full data source name`/data-source.tf** example file for the named data source page
-* **resources/`full resource name`/resource.tf** example file for the named resource page
-* **resources/`full resource name`/import.sh** example import commands for the named resource page
+- `provider/provider.tf`: the provider page (`docs/index.md`)
+- `resources/<resource name>/resource.tf`: the resource page
+- `resources/<resource name>/import.sh`: the import section of the resource page
+- `data-sources/<data source name>/data-source.tf`: the data source page
+
+Other `.tf` files are ignored by the generator.
