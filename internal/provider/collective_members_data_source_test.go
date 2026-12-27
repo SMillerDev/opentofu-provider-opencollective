@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/SMillerDev/opentofu-provider-opencollective/internal/client"
+	"github.com/hashicorp/terraform-plugin-testing/config"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
@@ -172,6 +173,83 @@ data "opencollective_collective_members" "hosts" {
 					expectListedMember("hosts", 0, "member_type", knownvalue.StringExact("ORGANIZATION")),
 					expectListedMember("hosts", 0, "status", knownvalue.StringExact("ACTIVE")),
 					expectListedMember("hosts", 0, "social_links", knownvalue.NotNull()),
+				},
+			},
+		},
+	})
+}
+
+func adminCheckOutput(name string, v knownvalue.Check) statecheck.StateCheck {
+	return statecheck.ExpectKnownOutputValue(name, v)
+}
+
+func stringList(values ...string) knownvalue.Check {
+	checks := make([]knownvalue.Check, 0, len(values))
+	for _, v := range values {
+		checks = append(checks, knownvalue.StringExact(v))
+	}
+
+	return knownvalue.ListExact(checks)
+}
+
+func checkedAdmin(slug, matchedBy, github string) knownvalue.Check {
+	return knownvalue.ObjectExact(map[string]knownvalue.Check{
+		"slug":       knownvalue.StringExact(slug),
+		"status":     knownvalue.StringExact("ACTIVE"),
+		"matched_by": knownvalue.StringExact(matchedBy),
+		"github":     stringList(github),
+	})
+}
+
+// TestAccCollectiveMembersDataSource_githubAdminCheck runs the configuration
+// in testdata/github_admin_check, which matches a collective's admins against
+// GitHub users, against the public Open Collective API. The expectations track
+// Babel's admins as of 2026-12-27 and need updating if they change.
+func TestAccCollectiveMembersDataSource_githubAdminCheck(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			// Partial list: one admin matched by GitHub link, one by slug
+			// despite different case, one user that is not an admin.
+			{
+				ConfigDirectory: config.StaticDirectory("testdata/github_admin_check"),
+				ConfigVariables: config.Variables{
+					"collective_slug": config.StringVariable("babel"),
+					"github_users": config.ListVariable(
+						config.StringVariable("nicolo-ribaudo"),
+						config.StringVariable("Junliang-Huang"),
+						config.StringVariable("not-an-admin-xyz"),
+					),
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					adminCheckOutput("admins", knownvalue.ListExact([]knownvalue.Check{
+						checkedAdmin("existentialism", "github link", "existentialism"),
+						checkedAdmin("nicoloribaudo", "github link", "nicolo-ribaudo"),
+						checkedAdmin("junliang-huang", "slug", "junliang-huang"),
+						checkedAdmin("liuxingbaoyu", "slug", "liuxingbaoyu"),
+					})),
+					adminCheckOutput("missing_admins", stringList("not-an-admin-xyz")),
+					adminCheckOutput("unexpected_admins", stringList("existentialism", "liuxingbaoyu")),
+					adminCheckOutput("slug_matched_admins", stringList("junliang-huang")),
+					adminCheckOutput("pending_admins", stringList()),
+				},
+			},
+			// Every admin listed, with a leading @ and mixed case: full match.
+			{
+				ConfigDirectory: config.StaticDirectory("testdata/github_admin_check"),
+				ConfigVariables: config.Variables{
+					"collective_slug": config.StringVariable("babel"),
+					"github_users": config.ListVariable(
+						config.StringVariable("@Existentialism"),
+						config.StringVariable("nicolo-ribaudo"),
+						config.StringVariable("junliang-huang"),
+						config.StringVariable("liuxingbaoyu"),
+					),
+				},
+				ConfigStateChecks: []statecheck.StateCheck{
+					adminCheckOutput("missing_admins", stringList()),
+					adminCheckOutput("unexpected_admins", stringList()),
+					adminCheckOutput("slug_matched_admins", stringList("junliang-huang", "liuxingbaoyu")),
 				},
 			},
 		},
