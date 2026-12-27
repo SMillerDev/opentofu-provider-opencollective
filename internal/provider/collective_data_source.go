@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
@@ -254,16 +255,7 @@ func (d *CollectiveDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	resp.Diagnostics.Append(diags...)
 	data.Tags = tags
 
-	links := make([]attr.Value, 0, len(collective.SocialLinks))
-	for _, l := range collective.SocialLinks {
-		obj, diags := types.ObjectValue(socialLinkAttrTypes, map[string]attr.Value{
-			"type": types.StringValue(l.Type),
-			"url":  types.StringValue(l.URL),
-		})
-		resp.Diagnostics.Append(diags...)
-		links = append(links, obj)
-	}
-	socialLinks, diags := types.ListValue(types.ObjectType{AttrTypes: socialLinkAttrTypes}, links)
+	socialLinks, diags := socialLinksList(collective.SocialLinks)
 	resp.Diagnostics.Append(diags...)
 	data.SocialLinks = socialLinks
 
@@ -272,6 +264,27 @@ func (d *CollectiveDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}
+
+// socialLinksList converts social links to a list value, which is empty (not
+// null) when there are none.
+func socialLinksList(links []client.SocialLink) (types.List, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	values := make([]attr.Value, 0, len(links))
+	for _, l := range links {
+		obj, d := types.ObjectValue(socialLinkAttrTypes, map[string]attr.Value{
+			"type": types.StringValue(l.Type),
+			"url":  types.StringValue(l.URL),
+		})
+		diags.Append(d...)
+		values = append(values, obj)
+	}
+
+	list, d := types.ListValue(types.ObjectType{AttrTypes: socialLinkAttrTypes}, values)
+	diags.Append(d...)
+
+	return list, diags
 }
 
 func describeLookup(l client.CollectiveLookup) string {

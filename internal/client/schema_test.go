@@ -54,6 +54,13 @@ func TestOperationsMatchLiveSchema(t *testing.T) {
 			}
 			return err
 		},
+		"ListMemberships": func() error {
+			ms, err := c.ListMemberships(ctx, babelID, []string{"HOST"})
+			if err == nil && (len(ms) != 1 || ms[0].Account == nil || ms[0].Account.Slug != "opensource" || ms[0].Account.Type != "ORGANIZATION") {
+				t.Errorf("ListMemberships = %+v, want the opensource host", ms)
+			}
+			return err
+		},
 		"InviteMember": func() error {
 			_, err := c.InviteMember(ctx, MemberInput{CollectiveID: missingID, Member: AccountReference{Slug: "x"}, Role: "ADMIN", Description: &desc, Since: &since})
 			return err

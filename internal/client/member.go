@@ -266,3 +266,149 @@ func (c *Client) RemoveMembership(ctx context.Context, status, collectiveID stri
 		OperationName: "RemoveMember",
 	}, nil)
 }
+
+// MemberRoles are all roles an account can hold in a collective.
+var MemberRoles = []string{
+	"ADMIN", "MEMBER", "ACCOUNTANT", "COMMUNITY_MANAGER", "CONTRIBUTOR",
+	"BACKER", "ATTENDEE", "HOST", "CONNECTED_ACCOUNT",
+}
+
+// listMembersPageSize is the largest page the API allows for members.
+const listMembersPageSize = 1000
+
+// MemberDetails is a membership or pending invitation together with details
+// of the member account.
+type MemberDetails struct {
+	ID          string
+	Status      string
+	Role        string
+	Description *string
+	Since       *string
+	// Account is nil when the API hides the member account, e.g. because it
+	// was deleted.
+	Account *MemberAccount
+}
+
+// MemberAccount describes the account holding a membership.
+type MemberAccount struct {
+	ID          string       `json:"id"`
+	Slug        string       `json:"slug"`
+	Name        *string      `json:"name"`
+	Type        string       `json:"type"`
+	SocialLinks []SocialLink `json:"socialLinks"`
+}
+
+type memberDetailsNode struct {
+	ID            string         `json:"id"`
+	Role          string         `json:"role"`
+	Description   *string        `json:"description"`
+	Since         *string        `json:"since"`
+	Account       *MemberAccount `json:"account"`
+	MemberAccount *MemberAccount `json:"memberAccount"`
+}
+
+func (n memberDetailsNode) details(status string) MemberDetails {
+	d := MemberDetails{ID: n.ID, Status: status, Role: n.Role, Description: n.Description, Since: n.Since, Account: n.Account}
+	if d.Account == nil {
+		d.Account = n.MemberAccount
+	}
+
+	return d
+}
+
+const listMembershipsQuery = `query ListMemberships($id: String!, $offset: Int!, $limit: Int!, $roles: [MemberRole], $withInvitations: Boolean!) {
+  collective(id: $id, throwIfMissing: false) {
+    members(limit: $limit, offset: $offset, role: $roles, includeInherited: false, orderBy: {field: CREATED_AT, direction: ASC}) {
+      totalCount
+      nodes {
+        id
+        role
+        description
+        since
+        account {
+          id
+          slug
+          name
+          type
+          socialLinks {
+            type
+            url
+          }
+        }
+      }
+    }
+    memberInvitations(role: $roles) @include(if: $withInvitations) {
+      id
+      role
+      description
+      since
+      memberAccount {
+        id
+        slug
+        name
+        type
+        socialLinks {
+          type
+          url
+        }
+      }
+    }
+  }
+}`
+
+// ListMemberships returns every membership of the collective, optionally
+// limited to the given roles. Pending invitations come first and are only
+// returned to the collective's admins. It returns ErrNotFound if the
+// collective does not exist.
+func (c *Client) ListMemberships(ctx context.Context, collectiveID string, roles []string) ([]MemberDetails, error) {
+	var rolesVar any
+	if len(roles) > 0 {
+		rolesVar = roles
+	}
+
+	var result []MemberDetails
+
+	for offset := 0; ; offset += listMembersPageSize {
+		var out struct {
+			Collective *struct {
+				Members struct {
+					TotalCount int                 `json:"totalCount"`
+					Nodes      []memberDetailsNode `json:"nodes"`
+				} `json:"members"`
+				MemberInvitations []memberDetailsNode `json:"memberInvitations"`
+			} `json:"collective"`
+		}
+
+		err := c.DoRequest(ctx, Request{
+			Query: listMembershipsQuery,
+			Variables: map[string]any{
+				"id":              collectiveID,
+				"offset":          offset,
+				"limit":           listMembersPageSize,
+				"roles":           rolesVar,
+				"withInvitations": offset == 0,
+			},
+			OperationName: "ListMemberships",
+		}, &out)
+		if err != nil {
+			return nil, err
+		}
+
+		if out.Collective == nil {
+			return nil, ErrNotFound
+		}
+
+		for _, inv := range out.Collective.MemberInvitations {
+			result = append(result, inv.details(MembershipInvited))
+		}
+
+		for _, n := range out.Collective.Members.Nodes {
+			result = append(result, n.details(MembershipActive))
+		}
+
+		nodes := len(out.Collective.Members.Nodes)
+		if nodes < listMembersPageSize || offset+listMembersPageSize >= out.Collective.Members.TotalCount {
+			return result, nil
+		}
+	}
+}

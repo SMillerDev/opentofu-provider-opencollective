@@ -11,7 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -472,23 +471,12 @@ func (m *CollectiveResourceModel) fromAPI(ctx context.Context, c *client.Collect
 		m.Tags = types.SetNull(types.StringType)
 	}
 
-	linkType := types.ObjectType{AttrTypes: socialLinkAttrTypes}
 	if len(c.SocialLinks) > 0 {
-		links := make([]attr.Value, 0, len(c.SocialLinks))
-		for _, l := range c.SocialLinks {
-			obj, d := types.ObjectValue(socialLinkAttrTypes, map[string]attr.Value{
-				"type": types.StringValue(l.Type),
-				"url":  types.StringValue(l.URL),
-			})
-			diags.Append(d...)
-			links = append(links, obj)
-		}
-
-		list, d := types.ListValue(linkType, links)
+		list, d := socialLinksList(c.SocialLinks)
 		diags.Append(d...)
 		m.SocialLinks = list
 	} else {
-		m.SocialLinks = types.ListNull(linkType)
+		m.SocialLinks = types.ListNull(types.ObjectType{AttrTypes: socialLinkAttrTypes})
 	}
 
 	return diags

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -38,6 +39,10 @@ type fakeMember struct {
 	description *string
 	since       *string
 	account     client.AccountReference
+	// socialLinks and hidden only affect ListMemberships; hidden mimics a
+	// deleted account, which the API returns as null.
+	socialLinks []client.SocialLink
+	hidden      bool
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -164,6 +169,23 @@ func (f *fakeAPI) setRoleOutOfBand(memberSlug, role string) {
 	f.memberBySlug(memberSlug).role = role
 }
 
+// setSocialLinks sets the social links of a member's account.
+func (f *fakeAPI) setSocialLinks(memberSlug string, links ...client.SocialLink) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.memberBySlug(memberSlug).socialLinks = links
+}
+
+// hideAccount simulates a member's account being deleted, which the API
+// returns as a membership with a null account.
+func (f *fakeAPI) hideAccount(memberSlug string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.memberBySlug(memberSlug).hidden = true
+}
+
 // renameAccount simulates a member account changing its slug.
 func (f *fakeAPI) renameAccount(oldSlug, newSlug string) {
 	f.mu.Lock()
@@ -215,6 +237,26 @@ func (m *fakeMember) node(accountField string) map[string]any {
 	}
 }
 
+// detailsNode is node plus the account name and type returned by ListMemberships.
+func (m *fakeMember) detailsNode(accountField string) map[string]any {
+	n := m.node(accountField)
+	if m.hidden {
+		n[accountField] = nil
+		return n
+	}
+
+	links := m.socialLinks
+	if links == nil {
+		links = []client.SocialLink{}
+	}
+	n[accountField] = map[string]any{
+		"id": m.account.ID, "slug": m.account.Slug, "name": "Name of " + m.account.Slug,
+		"type": "INDIVIDUAL", "socialLinks": links,
+	}
+
+	return n
+}
+
 func (f *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		OperationName string          `json:"operationName"`
@@ -231,7 +273,7 @@ func (f *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
 
 	f.calls = append(f.calls, req.OperationName)
 
-	isMutation := req.OperationName != "GetCollective" && req.OperationName != "GetMemberships"
+	isMutation := req.OperationName != "GetCollective" && req.OperationName != "GetMemberships" && req.OperationName != "ListMemberships"
 	if isMutation && r.Header.Get("Personal-Token") != "test-token" {
 		writeGraphQL(w, nil, "You need to be logged in")
 		return
@@ -246,6 +288,7 @@ func (f *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
 
 		MemberAccount   map[string]string `json:"memberAccount"`
 		Role            string            `json:"role"`
+		Roles           []string          `json:"roles"`
 		Description     *string           `json:"description"`
 		Since           *string           `json:"since"`
 		Offset          int               `json:"offset"`
@@ -359,6 +402,37 @@ func (f *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
 				active = append(active, m.node("account"))
 			} else if m.matches(vars.MemberAccount) {
 				invitations = append(invitations, m.node("memberAccount"))
+			}
+		}
+
+		page := active[min(vars.Offset, len(active)):min(vars.Offset+vars.Limit, len(active))]
+		collective := map[string]any{"members": map[string]any{"totalCount": len(active), "nodes": page}}
+		if vars.WithInvitations {
+			// Like the real API, pending invitations are only visible to admins.
+			if r.Header.Get("Personal-Token") == "test-token" {
+				collective["memberInvitations"] = invitations
+			} else {
+				collective["memberInvitations"] = nil
+			}
+		}
+		writeGraphQL(w, map[string]any{"collective": collective}, "")
+
+	case "ListMemberships":
+		if f.byID[vars.ID] == nil {
+			writeGraphQL(w, map[string]any{"collective": nil}, "")
+			return
+		}
+
+		var active []map[string]any
+		var invitations []map[string]any
+		for _, m := range f.members[vars.ID] {
+			if len(vars.Roles) > 0 && !slices.Contains(vars.Roles, m.role) {
+				continue
+			}
+			if m.status == client.MembershipActive {
+				active = append(active, m.detailsNode("account"))
+			} else {
+				invitations = append(invitations, m.detailsNode("memberAccount"))
 			}
 		}
 
