@@ -130,7 +130,7 @@ func (f *fakeAPI) memberBySlug(memberSlug string) *fakeMember {
 }
 
 // acceptInvitation simulates the invitee accepting their invitation.
-func (f *fakeAPI) acceptInvitation(memberSlug string) {
+func (f *fakeAPI) acceptInvitation(memberSlug string) { //nolint:unparam // Mirrors removeMemberOutOfBand; tests just happen to use one invitee today.
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
