@@ -127,6 +127,7 @@ func (p *OpenCollectiveProvider) Resources(ctx context.Context) []func() resourc
 func (p *OpenCollectiveProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		NewCollectiveDataSource,
+		NewCollectiveMembersDataSource,
 	}
 }
 
